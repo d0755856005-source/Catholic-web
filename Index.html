@@ -1,0 +1,457 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Catholic school voting web</title>
+
+<style>
+  :root{
+    --accent:#2563eb;
+    --bg:#eef2fb;
+    --card:#fff;
+    --muted:#6b7280;
+  }
+  *{box-sizing:border-box}
+  body{margin:0;font-family:Inter,Arial,sans-serif;background:var(--bg);color:#0f172a}
+
+  /* NAV */
+  nav{background:var(--accent);padding:12px 18px;display:flex;gap:18px;align-items:center;position:sticky;top:0;z-index:10}
+  nav .brand{color:white;font-weight:700}
+  nav a{color:rgba(255,255,255,0.95);text-decoration:none;font-weight:600;cursor:pointer}
+  nav a:hover{text-decoration:underline;opacity:.95}
+
+  .wrap{max-width:980px;margin:20px auto;padding:12px}
+  .card{background:var(--card);border-radius:12px;padding:18px;box-shadow:0 8px 30px rgba(16,24,40,0.06);margin-bottom:16px}
+
+  h1{margin:0 0 8px 0;color:var(--accent)}
+  h2{margin:0 0 12px 0;color:#0b1220}
+
+  /* contestants list */
+  .c-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px}
+  .c-item{display:flex;gap:12px;align-items:center;padding:8px;border-radius:10px;border:1px solid #f0f3f7;background:#fff}
+  .avatar{width:64px;height:64px;border-radius:50%;overflow:hidden;flex-shrink:0;border:2px solid #f0f3f7;display:flex;align-items:center;justify-content:center;background:#f8fafc}
+  .avatar img{width:100%;height:100%;object-fit:cover;display:block}
+  .c-info{flex:1}
+  .c-name{font-weight:700}
+  .c-sub{font-size:13px;color:var(--muted)}
+
+  /* dot button */
+  .dot-btn{width:20px;height:20px;border-radius:50%;border:2px solid #5b6b7b;background:#fff;cursor:pointer;flex-shrink:0}
+  .dot-btn.active{background:var(--accent);border-color:var(--accent)}
+
+  .vote-actions{display:flex;gap:10px;align-items:center;margin-top:14px}
+  .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:10px;border:none;font-weight:700;cursor:pointer}
+  .btn.secondary{background:#f3f4f6;color:#111}
+  .small{font-size:13px;color:var(--muted)}
+
+  /* results bars */
+  .bar{height:12px;background:#eef3ff;border-radius:8px;overflow:hidden}
+  .bar-fill{height:100%;background:var(--accent);width:0%}
+
+  /* admin form */
+  .admin-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px}
+  label{display:block;font-weight:600;margin-top:8px}
+  input[type="text"], input[type="url"]{width:100%;padding:8px;border-radius:8px;border:1px solid #e8eef8}
+  input[type="file"]{margin-top:8px}
+  .thumb{width:56px;height:56px;border-radius:50%;overflow:hidden;border:1px solid #e6eefc;display:inline-block;vertical-align:middle}
+  .thumb img{width:100%;height:100%;object-fit:cover}
+
+  /* responsive tweaks */
+  @media (max-width:520px){
+    .c-item{padding:10px}
+    .avatar{width:56px;height:56px}
+  }
+</style>
+</head>
+<body>
+
+<nav>
+  <div class="brand">CATHOLIC SCHOOLS VOTING WEB</div>
+  <div style="flex:1"></div>
+  <a onclick="show('vote')">Vote</a>
+  <a onclick="show('results')">Results</a>
+  <a onclick="show('admin')">Admin</a>
+</nav>
+
+<div class="wrap">
+
+  <!-- VOTE PAGE -->
+  <section id="vote" class="card">
+    <h1>Cast Your Vote</h1>
+    <p class="small">Select one candidate per position, then submit. After voting you will see a thank-you message and the form will reset for the next voter.</p>
+
+    <!-- PRESIDENT -->
+    <h2>President</h2>
+    <div id="pres-list" class="c-list"></div>
+
+    <!-- VP -->
+    <h2 style="margin-top:14px">Vice President</h2>
+    <div id="vp-list" class="c-list"></div>
+
+    <!-- SECRETARY -->
+    <h2 style="margin-top:14px">General Secretary</h2>
+    <div id="sec-list" class="c-list"></div>
+
+    <div class="vote-actions">
+      <button class="btn" id="submitBtn">Submit Vote</button>
+      <div id="thanks" style="color:green;font-weight:700;display:none">✅ Thanks for your vote!</div>
+      <div style="flex:1"></div>
+      <a class="small" onclick="show('results')" style="cursor:pointer">View live results →</a>
+    </div>
+  </section>
+
+  <!-- RESULTS PAGE -->
+  <section id="results" class="card" style="display:none">
+    <h1>Election Results</h1>
+    <div id="results-area"></div>
+  </section>
+
+  <!-- ADMIN PAGE -->
+  <section id="admin" class="card" style="display:none">
+    <h1>Admin Panel</h1>
+    <p class="small">Change contestant names and upload photos. Pictures are saved locally (in this browser).</p>
+
+    <div style="margin-top:12px">
+      <div class="admin-grid" id="admin-edit-area"></div>
+    </div>
+
+    <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
+      <button class="btn" id="saveNamesBtn">Save Names</button>
+      <button class="btn secondary" id="resetVotesAdmin">Reset Votes</button>
+      <div id="adminMsg" class="small" style="margin-left:10px;color:green"></div>
+    </div>
+  </section>
+
+  <div style="height:18px"></div>
+  <footer style="text-align:center" class="small">Data stored in your browser only • Works offline</footer>
+</div>
+
+<script>
+/* ----------------------------
+   Data structure in localStorage:
+   contestants = {
+     president: [{name:"", img:"dataURL-or-empty"}, ...x3],
+     vp: [...],
+     sec: [...]
+   }
+   votes = {
+     president: [0,0,0],
+     vp: [0,0,0],
+     sec: [0,0,0]
+   }
+   ----------------------------*/
+
+const DEFAULT_CONTESTANTS = {
+  president: [
+    {name: "Contestant 1", img: "" },
+    {name: "Contestant 2", img: "" },
+    {name: "Contestant 3", img: "" }
+  ],
+  vp: [
+    {name: "Contestant 1", img: "" },
+    {name: "Contestant 2", img: "" },
+    {name: "Contestant 3", img: "" }
+  ],
+  sec: [
+    {name: "Contestant 1", img: "" },
+    {name: "Contestant 2", img: "" },
+    {name: "Contestant 3", img: "" }
+  ]
+};
+
+function loadContestants(){
+  try{
+    const raw = localStorage.getItem("contestants_v1");
+    return raw ? JSON.parse(raw) : JSON.parse(JSON.stringify(DEFAULT_CONTESTANTS));
+  }catch(e){
+    return JSON.parse(JSON.stringify(DEFAULT_CONTESTANTS));
+  }
+}
+function saveContestants(data){
+  localStorage.setItem("contestants_v1", JSON.stringify(data));
+}
+
+function loadVotes(){
+  try{
+    const raw = localStorage.getItem("votes_v1");
+    return raw ? JSON.parse(raw) : { president:[0,0,0], vp:[0,0,0], sec:[0,0,0] };
+  }catch(e){
+    return { president:[0,0,0], vp:[0,0,0], sec:[0,0,0] };
+  }
+}
+function saveVotes(v){
+  localStorage.setItem("votes_v1", JSON.stringify(v));
+}
+
+/* state */
+let contestants = loadContestants();
+let votes = loadVotes();
+let selected = { president: null, vp: null, sec: null };
+
+/* helpers to create DOM for a candidate */
+function makeCandidateItem(pos, idx, c){
+  const wrapper = document.createElement("div");
+  wrapper.className = "c-item";
+
+  // avatar
+  const avatar = document.createElement("div");
+  avatar.className = "avatar";
+  const img = document.createElement("img");
+  img.alt = c.name;
+  if(c.img){
+    img.src = c.img;
+  } else {
+    // simple placeholder SVG dataURL (circle with initials)
+    img.src = placeholderDataURL(c.name);
+  }
+  avatar.appendChild(img);
+
+  // info
+  const info = document.createElement("div");
+  info.className = "c-info";
+  info.innerHTML = `<div class="c-name">${c.name}</div><div class="c-sub" id="${pos}-${idx}-count">${votes[pos][idx]} votes</div>`;
+
+  // radio dot (button)
+  const btn = document.createElement("button");
+  btn.className = "dot-btn";
+  btn.setAttribute("data-pos", pos);
+  btn.setAttribute("data-id", idx);
+  btn.addEventListener("click", ()=> {
+    // clear siblings
+    document.querySelectorAll(`.dot-btn[data-pos="${pos}"]`).forEach(b=>b.classList.remove("active"));
+    btn.classList.add("active");
+    selected[pos] = idx;
+  });
+
+  // assemble: dot | avatar | info
+  wrapper.appendChild(btn);
+  wrapper.appendChild(avatar);
+  wrapper.appendChild(info);
+
+  return wrapper;
+}
+
+/* placeholder image generator (simple colored circle with initial) */
+function placeholderDataURL(name){
+  const initials = (name || "?").split(" ").map(s=>s[0]||"").slice(0,2).join("").toUpperCase();
+  const canvas = document.createElement("canvas");
+  canvas.width = 200; canvas.height = 200;
+  const ctx = canvas.getContext("2d");
+  // background color by hashing name
+  let hash = 0; for(let i=0;i<name.length;i++) hash = name.charCodeAt(i) + ((hash<<5)-hash);
+  const hue = Math.abs(hash) % 360;
+  ctx.fillStyle = `hsl(${hue} 60% 80%)`;
+  ctx.fillRect(0,0,canvas.width,canvas.height);
+  ctx.fillStyle = `hsl(${hue} 30% 30%)`;
+  ctx.font = "bold 90px sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  ctx.fillText(initials, canvas.width/2, canvas.height/2);
+  return canvas.toDataURL();
+}
+
+/* render lists on vote page */
+function renderVoteLists(){
+  const presList = document.getElementById("pres-list");
+  const vpList = document.getElementById("vp-list");
+  const secList = document.getElementById("sec-list");
+  presList.innerHTML = ""; vpList.innerHTML = ""; secList.innerHTML = "";
+
+  contestants.president.forEach((c, i)=>{
+    presList.appendChild(makeCandidateItem("president", i, c));
+  });
+  contestants.vp.forEach((c, i)=>{
+    vpList.appendChild(makeCandidateItem("vp", i, c));
+  });
+  contestants.sec.forEach((c, i)=>{
+    secList.appendChild(makeCandidateItem("sec", i, c));
+  });
+
+  // restore any chosen UI (none initially)
+}
+
+/* update counts in UI after votes change */
+function updateCountsUI(){
+  ["president","vp","sec"].forEach(pos=>{
+    votes[pos].forEach((count, i)=>{
+      const el = document.getElementById(`${pos}-${i}-count`);
+      if(el) el.textContent = `${count} vote${count===1?"":"s"}`;
+    });
+  });
+}
+
+/* submit vote */
+document.getElementById("submitBtn").addEventListener("click", ()=>{
+  // require selection for each position
+  if (selected.president === null || selected.vp === null || selected.sec === null){
+    alert("Please select one candidate for each position before submitting.");
+    return;
+  }
+
+  votes.president[selected.president] += 1;
+  votes.vp[selected.vp] += 1;
+  votes.sec[selected.sec] += 1;
+
+  saveVotes(votes);
+  updateCountsUI();
+
+  // show thanks and reset form
+  const thanks = document.getElementById("thanks");
+  thanks.style.display = "inline-block";
+
+  // clear active dots
+  document.querySelectorAll(".dot-btn").forEach(b=>b.classList.remove("active"));
+  selected = { president: null, vp: null, sec: null };
+
+  // auto-hide message
+  setTimeout(()=>{ thanks.style.display = "none"; }, 1800);
+});
+
+/* results rendering */
+function percentParts(arr){
+  const total = arr.reduce((a,b)=>a+b,0);
+  if(total===0) return arr.map(_=>'0.0');
+  return arr.map(x => ((x/total)*100).toFixed(1));
+}
+function winnerIndex(arr){
+  const max = Math.max(...arr);
+  if(max===0) return -1;
+  return arr.indexOf(max);
+}
+function renderResults(){
+  const area = document.getElementById("results-area");
+  area.innerHTML = "";
+
+  ["president","vp","sec"].forEach(pos=>{
+    const box = document.createElement("div");
+    box.style.marginBottom = "12px";
+    box.innerHTML = `<h2 style="margin-bottom:8px;text-transform:capitalize">${pos.replace("_"," ")}</h2>`;
+    const parts = percentParts(votes[pos]);
+    contestants[pos].forEach((c,i)=>{
+      const row = document.createElement("div");
+      row.style.display = "flex"; row.style.gap = "12px"; row.style.alignItems = "center"; row.style.marginBottom = "10px";
+      const avatar = document.createElement("div"); avatar.className = "avatar";
+      const im = document.createElement("img"); im.alt = c.name;
+      im.src = c.img || placeholderDataURL(c.name);
+      avatar.appendChild(im);
+      const info = document.createElement("div"); info.style.flex = "1";
+      info.innerHTML = `<div style="font-weight:700">${c.name}</div><div class="small">${votes[pos][i]} votes • ${parts[i]}%</div>
+                        <div class="bar" style="margin-top:8px"><div class="bar-fill" style="width:${parts[i]}%"></div></div>`;
+      row.appendChild(avatar); row.appendChild(info);
+      box.appendChild(row);
+    });
+    const wi = winnerIndex(votes[pos]);
+    const winText = wi === -1 ? "No votes yet" : `${contestants[pos][wi].name} — ${percentParts(votes[pos])[wi]}%`;
+    const winEl = document.createElement("div"); winEl.style.marginTop = "6px"; winEl.innerHTML = `<div class="small">Winner:</div><div class="btn" style="display:inline-block;margin-top:6px;background:var(--accent)">${winText}</div>`;
+    box.appendChild(winEl);
+    area.appendChild(box);
+  });
+}
+
+/* ADMIN: render editor fields */
+function renderAdminEditor(){
+  const area = document.getElementById("admin-edit-area");
+  area.innerHTML = "";
+
+  ["president","vp","sec"].forEach(pos=>{
+    const posBox = document.createElement("div");
+    posBox.className = "card";
+    posBox.style.padding = "12px";
+    posBox.style.borderRadius = "10px";
+    posBox.innerHTML = `<strong style="text-transform:capitalize">${pos.replace("_"," ")}</strong>`;
+    contestants[pos].forEach((c,i) => {
+      const row = document.createElement("div");
+      row.style.marginTop = "10px";
+      row.innerHTML = `
+        <div style="display:flex;gap:10px;align-items:center">
+          <div class="thumb" id="${pos}-thumb-${i}"><img src="${c.img || placeholderDataURL(c.name)}" alt=""></div>
+          <div style="flex:1">
+            <label>Name</label>
+            <input type="text" id="${pos}-name-${i}" value="${c.name}">
+            <label>Upload Photo (choose file)</label>
+            <input type="file" accept="image/*" id="${pos}-file-${i}">
+          </div>
+        </div>
+      `;
+      posBox.appendChild(row);
+
+      // after append, wire file input change
+      setTimeout(()=>{ // slight delay to ensure elements exist
+        const fileInput = document.getElementById(`${pos}-file-${i}`);
+        fileInput.addEventListener("change", (ev) => {
+          const f = ev.target.files[0];
+          if(!f) return;
+          const reader = new FileReader();
+          reader.onload = function(e){
+            contestants[pos][i].img = e.target.result; // dataURL
+            saveContestants(contestants);
+            // update thumbnail and vote/profile pictures in UI
+            const thumb = document.getElementById(`${pos}-thumb-${i}`);
+            if(thumb) thumb.innerHTML = `<img src="${e.target.result}" alt="">`;
+            renderVoteLists();
+            updateCountsUI();
+          };
+          reader.readAsDataURL(f);
+        });
+      }, 0);
+    });
+
+    area.appendChild(posBox);
+  });
+}
+
+/* ADMIN: save names */
+document.getElementById("saveNamesBtn").addEventListener("click", ()=>{
+  ["president","vp","sec"].forEach(pos=>{
+    contestants[pos].forEach((c,i)=>{
+      const nameEl = document.getElementById(`${pos}-name-${i}`);
+      if(nameEl){
+        contestants[pos][i].name = nameEl.value.trim() || `Contestant ${i+1}`;
+      }
+    });
+  });
+  saveContestants(contestants);
+  document.getElementById("adminMsg").textContent = "Saved!";
+  setTimeout(()=>document.getElementById("adminMsg").textContent = "", 1800);
+  renderVoteLists();
+  updateCountsUI();
+});
+
+/* ADMIN: reset votes */
+document.getElementById("resetVotesAdmin").addEventListener("click", ()=>{
+  if(!confirm("Reset ALL votes to zero?")) return;
+  votes = { president:[0,0,0], vp:[0,0,0], sec:[0,0,0] };
+  saveVotes(votes);
+  updateCountsUI();
+  document.getElementById("adminMsg").textContent = "Votes reset";
+  setTimeout(()=>document.getElementById("adminMsg").textContent = "", 1800);
+});
+
+/* show/hide pages */
+function show(page){
+  document.getElementById("vote").style.display = page==="vote" ? "block" : "none";
+  document.getElementById("results").style.display = page==="results" ? "block" : "none";
+  document.getElementById("admin").style.display = page==="admin" ? "block" : "none";
+  if(page === "results") renderResults();
+  if(page === "admin") renderAdminEditor();
+}
+
+/* On storage change (other tab), reload data */
+window.addEventListener("storage", (e)=>{
+  if(e.key === "contestants_v1" || e.key === "votes_v1"){
+    contestants = loadContestants();
+    votes = loadVotes();
+    renderVoteLists();
+    updateCountsUI();
+    if(document.getElementById("results").style.display === "block") renderResults();
+  }
+});
+
+/* initial render */
+renderVoteLists();
+updateCountsUI();
+
+</script>
+</body>
+</html>
